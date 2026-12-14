@@ -140,13 +140,21 @@
                                         <td>
                                             <div class="flex flex-col items-start gap-1">
                                                 <x-bill-status :status="$bill->status" />
+                                                @if ($bill->status !== 'Lunas')
+                                                    <form method="POST" action="{{ route('bills.markPaid', $bill) }}">
+                                                        @csrf
+                                                        <button type="submit" class="btn btn-outline btn-sm gap-1 text-success hover:bg-success/10 hover:text-success" title="Tandai Lunas">
+                                                            <i data-lucide="check" class="h-3.5 w-3.5"></i> Tandai Lunas
+                                                        </button>
+                                                    </form>
+                                                @endif
                                                 @if ($bill->bukti_bayar)
                                                     <a href="{{ \Illuminate\Support\Facades\Storage::url($bill->bukti_bayar) }}" target="_blank" class="text-[11px] font-medium text-primary underline underline-offset-2">Lihat bukti</a>
                                                 @endif
                                             </div>
                                         </td>
-                                        <td class="text-right">
-                                            <button type="button" class="btn btn-ghost btn-icon" @click="openEdit(@js($bData))"><i data-lucide="pencil" class="h-3.5 w-3.5"></i></button>
+                                        <td class="whitespace-nowrap text-right">
+                                            <button type="button" class="btn btn-ghost btn-icon" @click="openEdit(@js($bData))" title="Edit"><i data-lucide="pencil" class="h-3.5 w-3.5"></i></button>
                                             <button type="button" class="btn btn-ghost btn-icon text-destructive hover:text-destructive"
                                                 @click="$dispatch('confirm-delete', { action: '{{ route('bills.destroy', $bill) }}', title: 'Hapus tagihan?', message: 'Tagihan ini akan dihapus permanen.' })">
                                                 <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>

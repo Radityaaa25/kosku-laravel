@@ -16,6 +16,8 @@ class MyBillController extends Controller
         $tenant = $request->user()->tenant;
         abort_unless($tenant, 403, 'Akun penghuni belum terhubung dengan data penghuni.');
 
+        Bill::syncOverdueStatuses();
+
         $bills = Bill::where('tenant_id', $tenant->id)
             ->orderByDesc('tahun')->orderByDesc('bulan')->orderByDesc('id')
             ->get();

@@ -14,7 +14,14 @@
         'status' => $room->status,
         'fasilitas' => $room->fasilitas,
         'deskripsi' => $room->deskripsi,
+        'foto' => $room->foto ? asset('storage/'.$room->foto) : null,
+        'penghuni' => $room->activeTenants->pluck('nama')->values(),
     ])->values();
+
+    $toBytes = fn (string $v): int => (int) $v * match (strtolower(substr($v, -1))) {
+        'g' => 1073741824, 'm' => 1048576, 'k' => 1024, default => 1,
+    };
+    $maxUploadMb = max(1, (int) floor(min($toBytes(ini_get('upload_max_filesize') ?: '2M'), $toBytes(ini_get('post_max_size') ?: '8M')) / 1048576));
 @endphp
 
 <div x-data="{
@@ -26,15 +33,41 @@
     statusF: 'all',
     tipeF: 'all',
     lantaiF: 'all',
+    maxUploadMb: {{ $maxUploadMb }},
+    fotoError: '',
+    checkFoto(event) {
+        this.fotoError = '';
+        const file = event.target.files[0];
+        if (!file) return;
+        if (file.size > this.maxUploadMb * 1024 * 1024) {
+            this.fotoError = 'Ukuran file melebihi batas maksimal ' + this.maxUploadMb + ' MB. Pilih file yang lebih kecil.';
+            event.target.value = '';
+        }
+    },
+    resetFoto() {
+        this.fotoError = '';
+        if (this.$refs.fotoInput) this.$refs.fotoInput.value = '';
+    },
+    nomorTaken() {
+        const n = (this.form.nomor || '').trim().toLowerCase();
+        if (!n) return false;
+        return this.roomsData.some(r => r.nomor.toLowerCase() === n && r.id !== this.form.id);
+    },
     openCreate() {
         this.editing = false;
         this.form = { id: null, nomor: '', tipe: 'Standard', lantai: 1, harga: 800000, luas: 9, status: 'Tersedia', fasilitas: [], deskripsi: '' };
+        this.resetFoto();
         this.open = true;
     },
     openEdit(room) {
         this.editing = true;
         this.form = { ...room };
+        this.resetFoto();
         this.open = true;
+    },
+    detail: null,
+    openDetail(room) {
+        this.detail = room;
     },
     matches(room) {
         const q = this.search.toLowerCase();
@@ -101,11 +134,17 @@
                         'status' => $room->status,
                         'fasilitas' => $room->fasilitas,
                         'deskripsi' => $room->deskripsi,
+                        'foto' => $room->foto ? asset('storage/'.$room->foto) : null,
+                        'penghuni' => $room->activeTenants->pluck('nama')->values(),
                     ];
                 @endphp
                 <div x-show="matches(@js($rData))" class="card overflow-hidden transition hover:shadow-md">
-                    <div class="flex aspect-[16/10] items-center justify-center bg-gradient-to-br from-primary/10 to-accent/20">
-                        <i data-lucide="bed" class="h-12 w-12 text-primary/50"></i>
+                    <div class="flex aspect-[16/10] items-center justify-center overflow-hidden bg-gradient-to-br from-primary/10 to-accent/20">
+                        @if ($room->foto)
+                            <img src="{{ asset('storage/'.$room->foto) }}" alt="Kamar {{ $room->nomor }}" class="h-full w-full object-cover">
+                        @else
+                            <i data-lucide="bed" class="h-12 w-12 text-primary/50"></i>
+                        @endif
                     </div>
                     <div class="space-y-3 p-4">
                         <div class="flex items-start justify-between gap-2">
@@ -132,6 +171,9 @@
                             @endif
                         </div>
                         <div class="flex gap-2 pt-2">
+                            <button type="button" class="btn btn-outline btn-sm flex-1" @click="openDetail(@js($rData))">
+                                <i data-lucide="eye" class="h-3 w-3"></i> Detail
+                            </button>
                             <button type="button" class="btn btn-outline btn-sm flex-1" @click="openEdit(@js($rData))">
                                 <i data-lucide="pencil" class="h-3 w-3"></i> Edit
                             </button>
@@ -156,13 +198,16 @@
             <button type="button" class="btn btn-ghost btn-icon -mr-2 -mt-2" @click="open = false"><i data-lucide="x" class="h-4 w-4"></i></button>
         </div>
 
-        <form method="POST" :action="editing ? '{{ url('/kamar') }}/' + form.id : '{{ route('rooms.store') }}'" class="space-y-4">
+        <form method="POST" enctype="multipart/form-data" :action="editing ? '{{ url('/kamar') }}/' + form.id : '{{ route('rooms.store') }}'" class="space-y-4"
+            @submit="if (fotoError || nomorTaken()) $event.preventDefault()">
             @csrf
             <input type="hidden" name="_method" :value="editing ? 'PATCH' : 'POST'">
             <div class="grid gap-4 sm:grid-cols-2">
                 <div>
                     <label class="label">Nomor Kamar</label>
-                    <input type="text" name="nomor" x-model="form.nomor" class="input" placeholder="K101" required>
+                    <input type="text" name="nomor" x-model="form.nomor" class="input" placeholder="K101" required
+                        :class="nomorTaken() ? 'border-destructive focus-visible:ring-destructive' : ''">
+                    <p x-show="nomorTaken()" x-cloak class="mt-1 text-xs text-destructive">Nomor kamar ini sudah dipakai. Pilih nomor lain.</p>
                 </div>
                 <div>
                     <label class="label">Tipe Kamar</label>
@@ -207,7 +252,9 @@
             </div>
             <div>
                 <label class="label">Foto Kamar</label>
-                <input type="file" name="foto" accept="image/*" class="input py-1.5">
+                <input type="file" name="foto" accept="image/*" class="input py-1.5" x-ref="fotoInput" @change="checkFoto($event)">
+                <p class="mt-1 text-xs" :class="fotoError ? 'text-destructive' : 'text-muted-foreground'"
+                    x-text="fotoError || 'Format JPG/PNG/WEBP. Maks {{ $maxUploadMb }} MB.'"></p>
             </div>
             <div>
                 <label class="label">Deskripsi</label>
@@ -218,6 +265,75 @@
                 <button type="submit" class="btn btn-primary">Simpan</button>
             </div>
         </form>
+    </div>
+
+    <div x-show="detail" x-cloak class="modal-backdrop" @click="detail = null"></div>
+    <div x-show="detail" x-cloak x-transition class="modal-panel max-w-xl">
+        <template x-if="detail">
+            <div>
+                <div class="mb-5 flex items-start justify-between gap-4">
+                    <div>
+                        <h2 class="text-lg font-semibold" x-text="'Detail Kamar ' + detail.nomor"></h2>
+                        <p class="mt-1 text-sm text-muted-foreground" x-text="detail.tipe + ' • Lantai ' + detail.lantai"></p>
+                    </div>
+                    <button type="button" class="btn btn-ghost btn-icon -mr-2 -mt-2" @click="detail = null"><i data-lucide="x" class="h-4 w-4"></i></button>
+                </div>
+
+                <div class="space-y-4">
+                    <template x-if="detail.foto">
+                        <img :src="detail.foto" alt="" class="h-48 w-full rounded-lg object-cover">
+                    </template>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="rounded-lg border border-border p-3">
+                            <div class="text-xs text-muted-foreground">Harga Sewa</div>
+                            <div class="text-lg font-bold text-primary">Rp <span x-text="Number(detail.harga).toLocaleString('id-ID')"></span><span class="text-xs font-normal text-muted-foreground">/bln</span></div>
+                        </div>
+                        <div class="rounded-lg border border-border p-3">
+                            <div class="text-xs text-muted-foreground">Luas</div>
+                            <div class="text-lg font-bold" x-text="detail.luas + ' m²'"></div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="text-xs font-medium text-muted-foreground">Status</div>
+                        <div class="mt-1"><span class="badge-soft" x-text="detail.status"></span></div>
+                    </div>
+
+                    <div>
+                        <div class="text-xs font-medium text-muted-foreground">Fasilitas</div>
+                        <div class="mt-2 flex flex-wrap gap-1">
+                            <template x-for="item in detail.fasilitas" :key="item">
+                                <span class="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground" x-text="item"></span>
+                            </template>
+                            <span x-show="!detail.fasilitas || !detail.fasilitas.length" class="text-sm text-muted-foreground">Tidak ada fasilitas tercatat.</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="text-xs font-medium text-muted-foreground">Penghuni Aktif</div>
+                        <div class="mt-1 space-y-1">
+                            <template x-for="nama in detail.penghuni" :key="nama">
+                                <div class="flex items-center gap-2 text-sm"><i data-lucide="user" class="h-3.5 w-3.5 text-muted-foreground"></i><span x-text="nama"></span></div>
+                            </template>
+                            <span x-show="!detail.penghuni || !detail.penghuni.length" class="text-sm text-muted-foreground">Belum ada penghuni aktif.</span>
+                        </div>
+                    </div>
+
+                    <div x-show="detail.deskripsi">
+                        <div class="text-xs font-medium text-muted-foreground">Deskripsi</div>
+                        <p class="mt-1 text-sm" x-text="detail.deskripsi"></p>
+                    </div>
+                </div>
+
+                <div class="mt-6 flex justify-end gap-2">
+                    <button type="button" class="btn btn-outline" @click="detail = null">Tutup</button>
+                    <button type="button" class="btn btn-primary" @click="openEdit(detail); detail = null">
+                        <i data-lucide="pencil" class="h-3 w-3"></i> Edit
+                    </button>
+                </div>
+            </div>
+        </template>
     </div>
 </div>
 @endsection

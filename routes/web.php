@@ -40,6 +40,7 @@ Route::middleware(['auth', 'role:pemilik,penghuni'])->group(function () {
         Route::get('/tagihan', [BillController::class, 'index'])->name('bills.index');
         Route::post('/tagihan', [BillController::class, 'store'])->name('bills.store');
         Route::post('/tagihan/generate', [BillController::class, 'generate'])->name('bills.generate');
+        Route::post('/tagihan/{bill}/lunas', [BillController::class, 'markPaid'])->name('bills.markPaid');
         Route::patch('/tagihan/{bill}', [BillController::class, 'update'])->name('bills.update');
         Route::delete('/tagihan/{bill}', [BillController::class, 'destroy'])->name('bills.destroy');
 

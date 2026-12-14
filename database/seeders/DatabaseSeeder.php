@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 
 class DatabaseSeeder extends Seeder
 {
@@ -30,6 +31,12 @@ class DatabaseSeeder extends Seeder
         ])->mapWithKeys(function ($row) {
             [$nomor, $tipe, $lantai, $harga, $luas, $fasilitas, $status, $deskripsi] = $row;
             $room = Room::create(compact('nomor', 'tipe', 'lantai', 'harga', 'luas', 'fasilitas', 'status', 'deskripsi'));
+
+            $foto = __DIR__.'/room-photos/'.$nomor.'.jpg';
+            if (is_file($foto)) {
+                Storage::disk('public')->put('rooms/'.$nomor.'.jpg', file_get_contents($foto));
+                $room->update(['foto' => 'rooms/'.$nomor.'.jpg']);
+            }
 
             return [$nomor => $room];
         });

@@ -24,6 +24,8 @@ class DashboardController extends Controller
 
     private function ownerDashboard(): View
     {
+        Bill::syncOverdueStatuses();
+
         $now = Carbon::now();
         $rooms = Room::all();
         $total = $rooms->count();
@@ -77,6 +79,8 @@ class DashboardController extends Controller
         $tenant = $user->tenant;
 
         abort_unless($tenant, 403, 'Akun penghuni belum terhubung dengan data penghuni.');
+
+        Bill::syncOverdueStatuses();
 
         $now = Carbon::now();
         $room = $tenant->room;

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
 class Bill extends Model
 {
@@ -38,5 +39,12 @@ class Bill extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public static function syncOverdueStatuses(): int
+    {
+        return static::where('status', 'Belum Lunas')
+            ->whereDate('jatuh_tempo', '<', Carbon::today())
+            ->update(['status' => 'Terlambat']);
     }
 }

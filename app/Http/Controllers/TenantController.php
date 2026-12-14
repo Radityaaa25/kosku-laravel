@@ -31,16 +31,21 @@ class TenantController extends Controller
         $password = $data['password'] ?? null;
         unset($data['password']);
 
-        $tenant = DB::transaction(function () use ($data, $password) {
+        $bill = null;
+
+        $tenant = DB::transaction(function () use ($data, $password, &$bill) {
             $tenant = Tenant::create($data);
             $this->syncPenghuniAccount($tenant, $password);
+            $bill = $tenant->ensureBillForPeriod(Carbon::now());
 
             return $tenant;
         });
 
         $this->syncRoomStatus($tenant->room_id);
 
-        return back()->with('success', 'Penghuni dan akun login berhasil dibuat.');
+        return back()->with('success', $bill
+            ? 'Penghuni & akun login dibuat. Tagihan bulan ini otomatis ditambahkan.'
+            : 'Penghuni dan akun login berhasil dibuat.');
     }
 
     public function update(Request $request, Tenant $tenant): RedirectResponse

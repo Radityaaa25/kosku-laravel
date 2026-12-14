@@ -17,6 +17,8 @@ class BillController extends Controller
 {
     public function index(): View
     {
+        Bill::syncOverdueStatuses();
+
         $bills = Bill::with('tenant.room')
             ->orderByDesc('tahun')->orderByDesc('bulan')->orderByDesc('id')
             ->get();
@@ -42,6 +44,19 @@ class BillController extends Controller
         return back()->with('success', 'Tagihan diperbarui.');
     }
 
+    public function markPaid(Bill $bill): RedirectResponse
+    {
+        if ($bill->status !== 'Lunas') {
+            $bill->update([
+                'status' => 'Lunas',
+                'tanggal_bayar' => $bill->tanggal_bayar ?? Carbon::today(),
+                'metode' => $bill->metode ?? 'Transfer Bank',
+            ]);
+        }
+
+        return back()->with('success', 'Tagihan '.($bill->tenant?->nama ?? 'penghuni').' ditandai lunas.');
+    }
+
     public function destroy(Bill $bill): RedirectResponse
     {
         $bill->delete();
@@ -61,37 +76,9 @@ class BillController extends Controller
                 ->get();
 
             foreach ($tenants as $tenant) {
-                if (! $tenant->room) {
-                    continue;
+                if ($tenant->ensureBillForPeriod($now)) {
+                    $created++;
                 }
-
-                $exists = Bill::where('tenant_id', $tenant->id)
-                    ->where('bulan', $now->month)
-                    ->where('tahun', $now->year)
-                    ->exists();
-
-                if ($exists) {
-                    continue;
-                }
-
-                $listrik = 100000;
-                $air = 35000;
-
-                Bill::create([
-                    'tenant_id' => $tenant->id,
-                    'bulan' => $now->month,
-                    'tahun' => $now->year,
-                    'sewa' => $tenant->room->harga,
-                    'listrik' => $listrik,
-                    'air' => $air,
-                    'tambahan' => 0,
-                    'ket_tambahan' => '',
-                    'total' => (float) $tenant->room->harga + $listrik + $air,
-                    'jatuh_tempo' => $now->copy()->day(10)->toDateString(),
-                    'status' => 'Belum Lunas',
-                ]);
-
-                $created++;
             }
         });
 

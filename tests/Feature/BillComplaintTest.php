@@ -125,6 +125,48 @@ class BillComplaintTest extends TestCase
         $this->assertDatabaseMissing('bills', ['id' => $bill->id]);
     }
 
+    public function test_owner_can_mark_bill_as_paid_with_one_click(): void
+    {
+        $bill = Bill::whereIn('status', ['Belum Lunas', 'Terlambat'])->firstOrFail();
+
+        $this->actingAs($this->owner())
+            ->post('/tagihan/'.$bill->id.'/lunas')
+            ->assertRedirect();
+
+        $bill->refresh();
+        $this->assertSame('Lunas', $bill->status);
+        $this->assertNotNull($bill->tanggal_bayar);
+        $this->assertNotNull($bill->metode);
+    }
+
+    public function test_overdue_bills_become_late_automatically(): void
+    {
+        $overdue = Bill::where('tenant_id', Tenant::firstOrFail()->id)->firstOrFail();
+        $overdue->update([
+            'status' => 'Belum Lunas',
+            'jatuh_tempo' => Carbon::yesterday()->toDateString(),
+        ]);
+
+        $future = Bill::create([
+            'tenant_id' => $overdue->tenant_id,
+            'bulan' => 1,
+            'tahun' => 2030,
+            'sewa' => 100000,
+            'listrik' => 0,
+            'air' => 0,
+            'tambahan' => 0,
+            'ket_tambahan' => '',
+            'total' => 100000,
+            'jatuh_tempo' => Carbon::tomorrow()->toDateString(),
+            'status' => 'Belum Lunas',
+        ]);
+
+        Bill::syncOverdueStatuses();
+
+        $this->assertSame('Terlambat', $overdue->fresh()->status);
+        $this->assertSame('Belum Lunas', $future->fresh()->status);
+    }
+
     public function test_owner_complaint_update_appends_timeline_and_completion_date(): void
     {
         $complaint = Complaint::where('status', 'Baru')->firstOrFail();

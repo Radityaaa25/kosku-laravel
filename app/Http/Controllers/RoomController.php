@@ -13,7 +13,7 @@ class RoomController extends Controller
 {
     public function index(): View
     {
-        $rooms = Room::orderBy('nomor')->get();
+        $rooms = Room::with('activeTenants')->orderBy('nomor')->get();
         $lantai = $rooms->pluck('lantai')->unique()->sort()->values();
 
         return view('rooms.index', compact('rooms', 'lantai'));
@@ -67,7 +67,10 @@ class RoomController extends Controller
             'fasilitas' => ['nullable', 'array'],
             'fasilitas.*' => ['string', 'max:50'],
             'deskripsi' => ['nullable', 'string'],
-            'foto' => ['nullable', 'image', 'max:2048'],
+            'foto' => ['nullable', 'image', 'max:8192'],
+        ], [
+            'nomor.required' => 'Nomor kamar wajib diisi.',
+            'nomor.unique' => 'Nomor kamar "'.$request->input('nomor').'" sudah dipakai. Gunakan nomor lain.',
         ]);
 
         unset($data['foto']);

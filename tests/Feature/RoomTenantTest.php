@@ -6,7 +6,9 @@ use App\Models\Room;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class RoomTenantTest extends TestCase
@@ -64,6 +66,42 @@ class RoomTenantTest extends TestCase
             'status' => 'Tersedia',
             'fasilitas' => [],
         ])->assertSessionHasErrors('nomor');
+    }
+
+    public function test_uploading_room_photo_stores_file_and_renders_image(): void
+    {
+        Storage::fake('public');
+
+        $this->actingAs($this->owner())->post('/kamar', [
+            'nomor' => 'K777',
+            'tipe' => 'Deluxe',
+            'lantai' => 2,
+            'harga' => 1200000,
+            'luas' => 12,
+            'status' => 'Tersedia',
+            'fasilitas' => ['AC'],
+            'foto' => UploadedFile::fake()->createWithContent(
+                'kamar.png',
+                base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')
+            ),
+        ])->assertRedirect();
+
+        $room = Room::where('nomor', 'K777')->firstOrFail();
+        $this->assertNotNull($room->foto);
+        Storage::disk('public')->assertExists($room->foto);
+
+        $this->actingAs($this->owner())->get('/kamar')
+            ->assertOk()
+            ->assertSee(asset('storage/'.$room->foto));
+    }
+
+    public function test_room_index_shows_detail_button_and_occupant_names(): void
+    {
+        $response = $this->actingAs($this->owner())->get('/kamar');
+
+        $response->assertOk();
+        $response->assertSee('Detail');
+        $response->assertSee('Budi Santoso');
     }
 
     public function test_room_with_active_tenant_cannot_be_deleted(): void
